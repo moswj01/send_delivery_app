@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>SENd - Laundry Delivery</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>SENd - Laundry Delivery</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>send-strapi.uujiqq.easypanel.host</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<false/>
+				<key>NSExceptionMinimumTLSVersion</key>
+				<string>TLSv1.2</string>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>SENd ขออนุญาตใช้กล้องเพื่อถ่ายรูปหลักฐานการรับ-ส่งผ้าและอัปโหลดรูปภาพในแอป</string>
+	<key>NSContactsUsageDescription</key>
+	<string>SENd ขออนุญาตเข้าถึงรายชื่อเพื่อช่วยคุณแชร์บริการกับเพื่อน ๆ ได้ง่ายขึ้น</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>SENd ใช้ตำแหน่งของคุณเพื่อประสานงานการรับ-ส่งผ้าและติดตามสถานะการจัดส่งแบบเรียลไทม์ ตัวอย่าง: คุณสามารถดูว่าพนักงานอยู่ห่างจากบ้านคุณเท่าไหร่และจะมาถึงเมื่อใด</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>SENd ใช้ตำแหน่งของคุณเพื่อส่งพนักงานมารับและส่งผ้าที่บ้านคุณ ตัวอย่าง: เมื่อคุณสั่งบริการซักแห้ง แอปจะใช้ตำแหน่งเพื่อหาเส้นทางที่เร็วที่สุดในการจัดส่ง</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>SENd ใช้ตำแหน่งของคุณเพื่อกำหนดที่อยู่การจัดส่งและคำนวณค่าบริการตามระยะทาง ตัวอย่าง: เมื่อคุณเปิดแอป ระบบจะใช้ตำแหน่งปัจจุบันเพื่อแสดงค่าส่งที่ถูกต้อง</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>SENd ขออนุญาตเข้าถึงรูปภาพเพื่ออัปโหลดรูปหลักฐานหรือรูปโปรไฟล์ในแอป</string>
+	<key>NSUserNotificationsUsageDescription</key>
+	<string>แอปนี้ต้องการส่งการแจ้งเตือนเมื่อมีอัพเดทเกี่ยวกับคำสั่งซื้อของคุณ</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>sendapp</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>sendapp</string>
+			</array>
+		</dict>
+	</array>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UIStatusBarHidden</key>
+	<true/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>

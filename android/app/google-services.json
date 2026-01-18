@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "52318658395",
+    "project_id": "send-113c8",
+    "storage_bucket": "send-113c8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:52318658395:android:cd234b7094a8adc14ac47e",
+        "android_client_info": {
+          "package_name": "com.sendcompany.send_delivery"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDeqeCqU0bks0rLpsWbxGY3xVHr1ySntaE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

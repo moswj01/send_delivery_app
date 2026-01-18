@@ -1,0 +1,1021 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:send/app/modules/home/controllers/home_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../controllers/order_controller.dart';
+import '../../store/controllers/store_list_controller.dart';
+import '../../store/models/store_model.dart' show Store;
+
+class CreateOrderView extends StatefulWidget {
+  const CreateOrderView({super.key});
+
+  @override
+  State<CreateOrderView> createState() => _CreateOrderViewState();
+}
+
+class _CreateOrderViewState extends State<CreateOrderView> {
+  OrderController? orderController;
+  StoreListController? storeController;
+  final homeController = Get.put(HomeController());
+  Store? selectedStore;
+  final prefs = SharedPreferences.getInstance();
+
+  // Service options
+  int selectedSize = -1; // จะถูกกำหนดค่าเมื่อ initialize
+  bool addDetergent = false;
+  bool addSoftener = false;
+  bool useWarmWater = false;
+  bool addDryer = false;
+
+  // Loading state
+  String? errorMessage;
+  bool isLoading = true;
+
+  List<Map<String, dynamic>> get serviceSizes {
+    if (selectedStore == null || selectedStore!.machines.isEmpty) return [];
+
+    // Get unique machine sizes from the store's washing machines only
+    final sizes =
+        selectedStore!.machines
+            .where((m) => m.type == 'wash') // Only washing machines
+            .map((m) => m.size)
+            .toSet()
+            .toList()
+          ..sort();
+
+    // Create service options based on machine sizes
+    return sizes.map((size) {
+      // Find machines with this size to get actual price
+      final machinesWithSize = selectedStore!.machines
+          .where((m) => m.type == 'wash' && m.size == size)
+          .toList();
+
+      final price = machinesWithSize.isNotEmpty
+          ? machinesWithSize.first.price
+          : (size >= 22
+                ? 60
+                : size >= 18
+                ? 50
+                : 40); // fallback pricing
+
+      return {
+        'size': size,
+        'price': price,
+        'label': '$size KG',
+        'icon': Icons.local_laundry_service,
+        'machineCount': machinesWithSize.length,
+      };
+    }).toList();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeControllers();
+  }
+
+  void _initializeControllers() {
+    try {
+      // Initialize OrderController
+      try {
+        orderController = Get.find<OrderController>();
+      } catch (_) {
+        orderController = Get.put(OrderController());
+      }
+
+      // Initialize StoreController and get selected store
+      try {
+        storeController = Get.find<StoreListController>();
+        final storeId = Get.arguments is int
+            ? Get.arguments
+            : Get.arguments['storeId'];
+        if (storeId != null && storeController != null) {
+          selectedStore = storeController!.stores.firstWhere(
+            (s) => s.id == storeId,
+          );
+
+          // Initialize selectedSize with first available size
+          if (serviceSizes.isNotEmpty) {
+            selectedSize = 0;
+            // Try to select medium size if available
+            final mediumIndex = serviceSizes.indexWhere((s) => s['size'] >= 18);
+            if (mediumIndex != -1) {
+              selectedSize = mediumIndex;
+            }
+          }
+        }
+      } catch (e) {
+        errorMessage = 'ไม่พบข้อมูลร้านค้า';
+      }
+    } catch (e) {
+      errorMessage = 'เกิดข้อผิดพลาดในการโหลดข้อมูล';
+    }
+    setState(() => isLoading = false);
+  }
+
+  double calculateTotal() {
+    if (selectedSize == -1 || serviceSizes.isEmpty) return 0;
+
+    double total = serviceSizes[selectedSize]['price'].toDouble();
+    if (addDetergent) total += 20;
+    if (addSoftener) total += 40;
+    if (useWarmWater) total += 30;
+    if (addDryer) total += 50;
+    total += 29; // ค่าส่ง 29 บาท
+    return total;
+  }
+
+  bool canConfirmOrder() {
+    if (selectedStore == null || selectedSize == -1 || serviceSizes.isEmpty)
+      return false;
+
+    // Check if there are available machines for the selected size
+    final availableMachines = selectedStore!.machines
+        .where(
+          (m) =>
+              m.type == 'wash' && m.size == serviceSizes[selectedSize]['size'],
+        )
+        .length;
+
+    return availableMachines > 0;
+  }
+
+  Widget _buildPriceRow(String label, double price, {bool isTotal = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.notoSansThai(
+              fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
+              fontSize: isTotal ? 16 : 14,
+              color: isTotal ? Colors.blue.shade700 : Colors.grey.shade700,
+            ),
+          ),
+          Text(
+            '฿${price.toStringAsFixed(0)}',
+            style: GoogleFonts.notoSansThai(
+              fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
+              fontSize: isTotal ? 16 : 14,
+              color: isTotal ? Colors.blue.shade700 : Colors.grey.shade700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  int getAvailableMachineCount() {
+    if (selectedStore == null || selectedSize == -1 || serviceSizes.isEmpty)
+      return 0;
+    return serviceSizes[selectedSize]['machineCount'] as int;
+  }
+
+  Future<void> _handleConfirmOrder() async {
+    if (!canConfirmOrder()) return;
+
+    try {
+      // Validate user data
+      final userPrefs = await SharedPreferences.getInstance();
+      final userPhone = userPrefs.getString('phone') ?? '';
+      final userName = userPrefs.getString('username') ?? '';
+
+      if (userPhone.isEmpty) {
+        Get.snackbar(
+          'ข้อมูลไม่ครบ',
+          'กรุณาเพิ่มเบอร์โทรศัพท์ในโปรไฟล์',
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.orange.shade100,
+          colorText: Colors.orange.shade900,
+          duration: const Duration(seconds: 3),
+        );
+        return;
+      }
+
+      if (userName.isEmpty) {
+        Get.snackbar(
+          'ข้อมูลไม่ครบ',
+          'กรุณาเข้าสู่ระบบใหม่อีกครั้ง',
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.orange.shade100,
+          colorText: Colors.orange.shade900,
+          duration: const Duration(seconds: 3),
+        );
+        return;
+      }
+
+      // Get current location
+      final homeController = Get.find<HomeController>();
+      await homeController.getCurrentLocation();
+      if (homeController.currentLocation.value == null) {
+        Get.snackbar(
+          'ผิดพลาด',
+          'ไม่สามารถระบุตำแหน่งของคุณได้ กรุณาเปิด GPS และลองใหม่อีกครั้ง',
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.red.shade100,
+          colorText: Colors.red.shade900,
+          duration: const Duration(seconds: 3),
+        );
+        return;
+      }
+
+      // Call API to create order
+      // Convert Store to OrderStore
+
+      // Get user info from SharedPreferences
+      final prefs = await SharedPreferences.getInstance();
+      final phone = prefs.getString('phone') ?? '';
+      final username = prefs.getString('username') ?? '';
+      final email = prefs.getString('email') ?? '';
+
+      // Debug: Print retrieved values
+      print('Retrieved user data:');
+      print('Phone: $phone');
+      print('Username: $username');
+      print('Email: $email');
+      print('Store ID: ${selectedStore!.id}');
+      print('Total: ${calculateTotal()}');
+      print('Customer Lat: ${homeController.currentLocation.value!.latitude}');
+      print('Customer Lng: ${homeController.currentLocation.value!.longitude}');
+      print('Store Lat: ${selectedStore!.lat}');
+      print('Store Lng: ${selectedStore!.lng}');
+
+      // Create detailed order description
+      final orderDetails =
+          '''รายละเอียดการสั่งซัก:
+ร้าน: ${selectedStore!.storeName}
+ขนาด: ${serviceSizes[selectedSize]['label']} (${serviceSizes[selectedSize]['price']} บาท)
+${addDetergent ? '✓ ผงซักฟอก (+20 บาท)\n' : ''}${addSoftener ? '✓ ปรับผ้านุ่ม (+40 บาท)\n' : ''}${useWarmWater ? '✓ น้ำอุ่น (+30 บาท)\n' : ''}${addDryer ? '✓ อบผ้า (+50 บาท)\n' : ''}✓ ค่าส่ง (+29 บาท)
+ราคารวม: ${calculateTotal().toStringAsFixed(0)} บาท
+
+ข้อมูลลูกค้า:
+ชื่อผู้ใช้: ${username.isNotEmpty ? username : 'ไม่ระบุ'}
+อีเมล: ${email.isNotEmpty ? email : 'ไม่ระบุ'}
+เบอร์โทร: ${phone.isNotEmpty ? phone : 'ไม่ระบุ'}
+
+ตำแหน่งลูกค้า: ${homeController.currentLocation.value!.latitude.toStringAsFixed(6)}, ${homeController.currentLocation.value!.longitude.toStringAsFixed(6)}
+ตำแหน่งร้าน: ${selectedStore!.lat.toStringAsFixed(6)}, ${selectedStore!.lng.toStringAsFixed(6)}
+
+Google Maps: https://www.google.com/maps/dir/${homeController.currentLocation.value!.latitude},${homeController.currentLocation.value!.longitude}/${selectedStore!.lat},${selectedStore!.lng}''';
+
+      print('Order details: $orderDetails');
+
+      final success = await orderController!.createOrder(
+        storeId: selectedStore!.id,
+        total: calculateTotal(),
+        customerPhone: phone.isNotEmpty ? phone : 'N/A',
+        customerLat: homeController.currentLocation.value!.latitude,
+        customerLng: homeController.currentLocation.value!.longitude,
+        details: orderDetails,
+        orderBy: username.isNotEmpty ? username : 'Unknown User',
+        storeLat: selectedStore!.lat,
+        storeLng: selectedStore!.lng,
+      );
+
+      if (success) {
+        // Refresh orders in home controller
+        final homeController = Get.find<HomeController>();
+        await homeController.fetchUserOrders();
+
+        // Show success message
+        Get.snackbar(
+          'สำเร็จ',
+          'สร้างคำสั่งซื้อเรียบร้อยแล้ว',
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.green.shade100,
+          colorText: Colors.green.shade900,
+          duration: const Duration(seconds: 3),
+        );
+
+        // Navigate to success screen with minimal data
+        Get.offNamed(
+          '/order-detail',
+          arguments: {'status': 'pending', 'total': calculateTotal()},
+        );
+      }
+    } catch (e) {
+      print('Error creating order: $e');
+      Get.dialog(
+        AlertDialog(
+          title: Text('เกิดข้อผิดพลาด', style: GoogleFonts.notoSansThai()),
+          content: Text(
+            'ไม่สามารถสร้างคำสั่งซื้อได้ กรุณาลองใหม่อีกครั้ง\nError: $e',
+            style: GoogleFonts.notoSansThai(),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Get.back(),
+              child: Text('ตกลง', style: GoogleFonts.notoSansThai()),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  Widget _buildServiceSizeCard(int index) {
+    final service = serviceSizes[index];
+    final isSelected = selectedSize == index;
+    final machineCount = service['machineCount'] as int;
+    final hasAvailableMachines = machineCount > 0;
+
+    return GestureDetector(
+      onTap: hasAvailableMachines
+          ? () => setState(() => selectedSize = index)
+          : null,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: !hasAvailableMachines
+              ? Colors.grey.shade100
+              : isSelected
+              ? Colors.blue.shade50
+              : Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: !hasAvailableMachines
+                ? Colors.grey.shade300
+                : isSelected
+                ? Colors.blue
+                : Colors.grey.shade200,
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              '${service['size']}',
+              style: GoogleFonts.notoSansThai(
+                fontSize: 24,
+                fontWeight: FontWeight.w600,
+                color: !hasAvailableMachines
+                    ? Colors.grey.shade400
+                    : isSelected
+                    ? Colors.blue.shade700
+                    : Colors.grey.shade700,
+              ),
+            ),
+            Text(
+              'KG',
+              style: GoogleFonts.notoSansThai(
+                fontSize: 14,
+                color: !hasAvailableMachines
+                    ? Colors.grey.shade400
+                    : isSelected
+                    ? Colors.blue.shade700
+                    : Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '฿${service['price']}',
+              style: GoogleFonts.notoSansThai(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: !hasAvailableMachines
+                    ? Colors.grey.shade400
+                    : isSelected
+                    ? Colors.blue.shade700
+                    : Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'ว่าง $machineCount เครื่อง',
+              style: GoogleFonts.notoSansThai(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            //
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAddonOption({
+    required String title,
+    required String price,
+    required bool value,
+    required Function(bool?)? onChanged,
+    required IconData icon,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: value ? Colors.blue.shade50 : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: value ? Colors.blue.shade200 : Colors.grey.shade200,
+          width: value ? 2 : 1,
+        ),
+        boxShadow: value
+            ? [
+                BoxShadow(
+                  color: Colors.blue.shade100.withOpacity(0.3),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: value ? Colors.blue.shade100 : Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: value ? Colors.blue.shade200 : Colors.transparent,
+                ),
+              ),
+              child: Icon(
+                icon,
+                color: value ? Colors.blue.shade700 : Colors.grey.shade600,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.notoSansThai(
+                      fontSize: 16,
+                      fontWeight: value ? FontWeight.bold : FontWeight.w500,
+                      color: value ? Colors.blue.shade900 : Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '+฿$price',
+                    style: GoogleFonts.notoSansThai(
+                      fontSize: 18,
+                      fontWeight: value ? FontWeight.bold : FontWeight.w500,
+                      color: value
+                          ? Colors.blue.shade700
+                          : Colors.grey.shade700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Switch(
+              value: value,
+              onChanged: onChanged,
+              activeColor: Colors.blue.shade600,
+              activeTrackColor: Colors.blue.shade100,
+              inactiveThumbColor: onChanged == null
+                  ? Colors.grey.shade400
+                  : null,
+              inactiveTrackColor: onChanged == null
+                  ? Colors.grey.shade300
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    if (errorMessage != null) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline, size: 64, color: Colors.red),
+              const SizedBox(height: 16),
+              Text(
+                'เกิดข้อผิดพลาด',
+                style: GoogleFonts.notoSansThai(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                errorMessage!,
+                style: GoogleFonts.notoSansThai(color: Colors.grey[600]),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: () => Get.back(),
+                icon: const Icon(Icons.arrow_back),
+                label: Text('ย้อนกลับ', style: GoogleFonts.notoSansThai()),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (selectedStore == null) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.store_mall_directory_outlined,
+                size: 64,
+                color: Colors.grey,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'ไม่พบข้อมูลร้านค้า',
+                style: GoogleFonts.notoSansThai(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: () => Get.back(),
+                icon: const Icon(Icons.arrow_back),
+                label: Text('ย้อนกลับ', style: GoogleFonts.notoSansThai()),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (serviceSizes.isEmpty) {
+      return Scaffold(
+        backgroundColor: Colors.grey.shade50,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => Get.back(),
+          ),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      selectedStore!.storeName,
+                      style: GoogleFonts.notoSansThai(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.green.shade200),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.access_time_rounded,
+                          size: 16,
+                          color: Colors.green.shade700,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'เปิดให้บริการ',
+                          style: GoogleFonts.notoSansThai(
+                            fontSize: 12,
+                            color: Colors.green.shade700,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                selectedStore!.brands.isNotEmpty
+                    ? selectedStore!.brands.first.brandName
+                    : 'ไม่ระบุแบรนด์',
+                style: GoogleFonts.notoSansThai(
+                  fontSize: 14,
+                  color: Colors.grey[600],
+                ),
+              ),
+            ],
+          ),
+        ),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.local_laundry_service, size: 64, color: Colors.grey),
+              const SizedBox(height: 16),
+              Text(
+                'ไม่พบขนาดเครื่องซักผ้า',
+                style: GoogleFonts.notoSansThai(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'ร้านค้านี้ยังไม่ได้ตั้งค่าขนาดเครื่องซักผ้า',
+                style: GoogleFonts.notoSansThai(color: Colors.grey[600]),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: () => Get.back(),
+                icon: const Icon(Icons.arrow_back),
+                label: Text('ย้อนกลับ', style: GoogleFonts.notoSansThai()),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final availableMachines = getAvailableMachineCount();
+
+    return Scaffold(
+      backgroundColor: Colors.grey.shade50,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Get.back(),
+        ),
+        title: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: 56),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Flexible(
+                child: Text(
+                  selectedStore!.storeName,
+                  style: GoogleFonts.notoSansThai(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  selectedStore!.brands.isNotEmpty
+                      ? selectedStore!.brands.first.brandName
+                      : 'ไม่ระบุแบรนด์',
+                  style: GoogleFonts.notoSansThai(
+                    fontSize: 14,
+                    color: Colors.grey[600],
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            // Store Info Card
+            Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.05),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'เลือกขนาดบริการ',
+                          style: GoogleFonts.notoSansThai(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        if (serviceSizes.isEmpty)
+                          Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16.0),
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    Icons.local_laundry_service_outlined,
+                                    size: 48,
+                                    color: Colors.grey.shade400,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'ไม่มีเครื่องซักผ้าที่พร้อมใช้งาน',
+                                    style: GoogleFonts.notoSansThai(
+                                      fontSize: 16,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 3,
+                                  childAspectRatio: 0.75,
+                                  crossAxisSpacing: 12,
+                                  mainAxisSpacing: 12,
+                                ),
+                            itemCount: serviceSizes.length,
+                            itemBuilder: (context, index) =>
+                                _buildServiceSizeCard(index),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  // Addons Card
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.05),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'บริการเสริม',
+                          style: GoogleFonts.notoSansThai(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _buildAddonOption(
+                          title: 'น้ำยาซักผ้า',
+                          price: '20',
+                          value: addDetergent,
+                          onChanged: (value) =>
+                              setState(() => addDetergent = value ?? false),
+                          icon: Icons.local_drink_outlined,
+                        ),
+                        _buildAddonOption(
+                          title: 'ปรับผ้านุ่ม',
+                          price: '40',
+                          value: addSoftener,
+                          onChanged: (value) =>
+                              setState(() => addSoftener = value ?? false),
+                          icon: Icons.dry_cleaning_outlined,
+                        ),
+                        _buildAddonOption(
+                          title: 'ซักน้ำอุ่น',
+                          price: '30',
+                          value: useWarmWater,
+                          onChanged: (value) =>
+                              setState(() => useWarmWater = value ?? false),
+                          icon: Icons.water_drop_outlined,
+                        ),
+                        Builder(
+                          builder: (context) {
+                            // Count available dryers
+                            final availableDryers =
+                                selectedStore?.machines
+                                    .where((m) => m.type == 'dry')
+                                    .length ??
+                                0;
+
+                            return _buildAddonOption(
+                              title:
+                                  'อบผ้า${availableDryers > 0 ? ' ($availableDryers เครื่อง)' : ''}',
+                              price: '50',
+                              value: addDryer,
+                              onChanged: availableDryers > 0
+                                  ? (value) => setState(
+                                      () => addDryer = value ?? false,
+                                    )
+                                  : null,
+                              icon: Icons.local_fire_department_outlined,
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Machine Availability
+            Container(
+              margin: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: canConfirmOrder()
+                    ? Colors.green.shade50
+                    : Colors.red.shade50,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    canConfirmOrder()
+                        ? Icons.check_circle
+                        : Icons.error_outline,
+                    color: canConfirmOrder() ? Colors.green : Colors.red,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          canConfirmOrder()
+                              ? 'พร้อมให้บริการ'
+                              : 'ไม่สามารถใช้บริการได้',
+                          style: GoogleFonts.notoSansThai(
+                            fontWeight: FontWeight.bold,
+                            color: canConfirmOrder()
+                                ? Colors.green.shade700
+                                : Colors.red.shade700,
+                          ),
+                        ),
+                        Text(
+                          canConfirmOrder()
+                              ? 'เครื่องว่าง $availableMachines เครื่อง'
+                              : 'ไม่มีเครื่องที่รองรับขนาดที่เลือก',
+                          style: GoogleFonts.notoSansThai(
+                            color: canConfirmOrder()
+                                ? Colors.green.shade600
+                                : Colors.red.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Price breakdown
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'รายละเอียดค่าใช้จ่าย',
+                    style: GoogleFonts.notoSansThai(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (selectedSize != -1 && serviceSizes.isNotEmpty) ...[
+                    _buildPriceRow(
+                      'ค่าซักผ้า ${serviceSizes[selectedSize]['label']}',
+                      serviceSizes[selectedSize]['price'].toDouble(),
+                    ),
+                    if (addDetergent) _buildPriceRow('ผงซักฟอก', 20),
+                    if (addSoftener) _buildPriceRow('ปรับผ้านุ่ม', 40),
+                    if (useWarmWater) _buildPriceRow('น้ำอุ่น', 30),
+                    if (addDryer) _buildPriceRow('อบผ้า', 50),
+                    _buildPriceRow('ค่าส่ง', 29),
+                    const Divider(),
+                    _buildPriceRow(
+                      'ยอดรวม',
+                      calculateTotal(),
+                      isTotal: true,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            // Total Price & Confirm Button
+            Container(
+              margin: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'ยอดรวม',
+                        style: GoogleFonts.notoSansThai(
+                          color: Colors.grey[600],
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        '฿${calculateTotal().toStringAsFixed(0)}',
+                        style: GoogleFonts.notoSansThai(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Obx(
+                      () => ElevatedButton(
+                        onPressed:
+                            orderController!.isLoading.value ||
+                                !canConfirmOrder()
+                            ? null
+                            : _handleConfirmOrder,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.blue,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: orderController!.isLoading.value
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
+                                ),
+                              )
+                            : Text(
+                                  'ยืนยันการสั่งซื้อ',
+                                  style: GoogleFonts.notoSansThai(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Add bottom padding for safe area
+            const SizedBox(height: 32),
+          ],
+        ),
+      ),
+    );
+  }
+}

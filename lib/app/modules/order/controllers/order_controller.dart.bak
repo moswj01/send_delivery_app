@@ -1,0 +1,225 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/order_model.dart';
+
+class OrderController extends GetxController {
+  final RxList<Order> orders = <Order>[].obs;
+  final RxBool isLoading = false.obs;
+  final Rxn<Store> selectedStore = Rxn<Store>();
+  final _baseUrl = 'https://send-send-backend.ruhy1d.easypanel.host';
+
+  Future<int?> createOrder({
+    required int storeId,
+    required double total,
+    required String customerPhone,
+    required double customerLat,
+    required double customerLng,
+    required String details,
+    required String orderBy,
+    required double storeLat,
+    required double storeLng,
+  }) async {
+
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+      final userId = prefs.getInt('userId');
+
+      if (token == null || userId == null) {
+        Get.snackbar(
+          'แจ้งเตือน',
+          'กรุณาเข้าสู่ระบบก่อนทำรายการ',
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.red.shade100,
+          colorText: Colors.red.shade900,
+        );
+        return null;
+      }
+
+      // Print debug info
+      print('Creating order with:');
+      print('Store ID: $storeId');
+      print('Total: $total');
+      print('Customer Phone: $customerPhone');
+      print('Customer Location: $customerLat, $customerLng');
+      print('Store Location: $storeLat, $storeLng');
+      print('Order By: $orderBy');
+      print('Details: $details');
+      print('User ID: $userId');
+
+      final orderPayload = {
+        'total': total,
+        'status': 'pending',
+        'rider_name': null,
+        'customer_phone': customerPhone,
+        'customer_lat': customerLat,
+        'customer_lng': customerLng,
+        'details': details,
+        'store_lat': storeLat,
+        'store_lng': storeLng,
+        'order_by': orderBy,
+        'store': { 'id': storeId },
+        'users_permissions_user': userId,
+      };
+
+      print('Sending order payload: ${jsonEncode(orderPayload)}');
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/api/orders'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode(orderPayload),
+      );
+
+      print('Create order response status: ${response.statusCode}');
+      print('Create order response body: ${response.body}');
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        final orderId = data['id'];
+        
+        Get.snackbar(
+          'สำเร็จ',
+          'สร้างรายการซักผ้าเรียบร้อยแล้ว',
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.green.shade100,
+          colorText: Colors.green.shade900,
+          duration: const Duration(seconds: 2),
+        );
+        return orderId;
+      } else {
+        final data = jsonDecode(response.body);
+        final message = data['error']?['message'] ?? 'ไม่สามารถสร้างรายการซักผ้าได้';
+
+        Get.snackbar(
+          'ผิดพลาด',
+          message,
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.red.shade100,
+          colorText: Colors.red.shade900,
+          duration: const Duration(seconds: 3),
+        );
+        return null;
+      }
+    } catch (e) {
+      print('Error creating order: $e');
+      Get.snackbar(
+        'ผิดพลาด',
+        'เกิดข้อผิดพลาด: $e',
+        snackPosition: SnackPosition.TOP,
+        backgroundColor: Colors.red.shade100,
+        colorText: Colors.red.shade900,
+        duration: const Duration(seconds: 3),
+      );
+      return null;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  Future<Store?> fetchStore(int storeId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+      if (token == null) return null;
+
+      final response = await http.get(
+        Uri.parse('$_baseUrl/stores/$storeId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final storeData = data['data'] ?? data;
+        selectedStore.value = Store.fromJson(storeData);
+        return selectedStore.value;
+      }
+      return null;
+    } catch (e) {
+      print('Error fetching store: $e');
+      return null;
+    }
+  }
+        'store_lat': storeLat,
+        'store_lng': storeLng,
+        'order_by': orderBy,
+        'store': { 'id': storeId },
+        'users_permissions_user': userId,
+      };
+
+      // Send create order request
+      // Print payload for debugging
+      print('Sending order payload: ${jsonEncode(orderPayload)}');
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/orders'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode(orderPayload),
+      );
+
+      print('Create order response status: ${response.statusCode}');
+      print('Create order response body: ${response.body}');
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        final orderId = data['data']?['id'];
+        
+        Get.snackbar(
+          'สำเร็จ',
+          'สร้างรายการซักผ้าเรียบร้อยแล้ว',
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.green.shade100,
+          colorText: Colors.green.shade900,
+          duration: const Duration(seconds: 2),
+        );
+        return true;
+      } else {
+        final data = jsonDecode(response.body);
+        final message =
+            data['error']?['message'] ?? 'ไม่สามารถสร้างรายการซักผ้าได้';
+
+        Get.snackbar(
+          'ผิดพลาด',
+          message,
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.red.shade100,
+          colorText: Colors.red.shade900,
+          duration: const Duration(seconds: 3),
+        );
+        return false;
+      }
+    } catch (e) {
+      print('Error creating order: $e');
+      Get.snackbar(
+        'ผิดพลาด',
+        'เกิดข้อผิดพลาด: $e',
+        snackPosition: SnackPosition.TOP,
+        backgroundColor: Colors.red.shade100,
+        colorText: Colors.red.shade900,
+        duration: const Duration(seconds: 3),
+      );
+      return false;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  @override
+  void onInit() {
+    super.onInit();
+    // Load store data if storeId is provided in arguments
+    if (Get.arguments != null) {
+      final storeId = int.tryParse(Get.arguments.toString());
+      if (storeId != null) {
+        fetchStore(storeId);
+      }
+    }
+  }
+}

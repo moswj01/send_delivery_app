@@ -1,0 +1,623 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../store/models/store_model.dart';
+import '../../store/controllers/store_list_controller.dart';
+import '../controllers/order_controller.dart';
+import '../models/order_model.dart';
+
+class CreateOrderView extends StatefulWidget {
+  const CreateOrderView({Key? key}) : super(key: key);
+
+  @override
+  State<CreateOrderView> createState() => _CreateOrderViewState();
+}
+
+class _CreateOrderViewState extends State<CreateOrderView> {
+  OrderController? oc;
+  StoreListController? sc;
+  int? storeId;
+  Store? store;
+  String? initError;
+
+  int selectedWeight = 0;
+  late List<Map<String, dynamic>> weights;
+  bool detergent = false;
+  bool softener = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initControllers();
+  }
+
+  void _initControllers() {
+    try {
+      oc = Get.find<OrderController>();
+      try {
+        sc = Get.find<StoreListController>();
+      } catch (_) {
+        sc = null;
+      }
+      // parse Get.arguments which may be int or a map
+      final args = Get.arguments;
+      if (args is int) {
+        storeId = args;
+      } else if (args is Map && args['storeId'] is int) {
+        storeId = args['storeId'] as int;
+      }
+      if (storeId != null && sc != null) {
+        try {
+          store = sc!.stores.firstWhere((s) => s.id == storeId);
+          weights = store?.machines.map((m) {
+            return {
+              'label': '${m.size} KG',
+              'price': m.price.toDouble(),
+            };
+          }).toList() ?? [
+            {'label': '10 KG', 'price': 40.0},
+            {'label': '18 KG', 'price': 50.0}, 
+            {'label': '22 KG', 'price': 60.0},
+          ];
+        } catch (_) {
+          store = null;
+          weights = [
+            {'label': '10 KG', 'price': 40.0},
+            {'label': '18 KG', 'price': 50.0}, 
+            {'label': '22 KG', 'price': 60.0},
+          ];
+        }
+      }
+      initError = null;
+    } catch (e, st) {
+      initError = e.toString();
+      // ignore: avoid_print
+      print('CreateOrder init error: $e');
+      // ignore: avoid_print
+      print(st);
+    }
+  }
+
+  double total() {
+    double t = weights[selectedWeight]['price'] as double;
+    if (detergent) t += 20;
+    if (softener) t += 40;
+    return t;
+  }
+
+  bool canConfirm() {
+    // ถ้าไม่มีข้อมูลร้าน ไม่สามารถยืนยันได้
+    if (store == null) return false;
+    
+    // ตรวจสอบว่ามีเครื่องที่พร้อมใช้งานหรือไม่
+    if (!store!.machines.any((m) => m.active)) {
+      return false;
+    }
+    
+    // ตรวจสอบว่ามีเครื่องที่รองรับน้ำหนักที่เลือกหรือไม่
+    int selectedKg = int.parse(weights[selectedWeight]['label'].toString().split(' ')[0]);
+    return store!.machines.any((m) => m.active && m.size >= selectedKg);
+  }
+
+  void confirm() {
+    if (!canConfirm()) return;
+
+    final items = [
+      OrderItem(
+        id: 1,
+        name: weights[selectedWeight]['label'] as String,
+        quantity: 1,
+        price: weights[selectedWeight]['price'] as double,
+      ),
+    ];
+
+    if (detergent) {
+      items.add(
+        OrderItem(id: 2, name: 'น้ำยาซักผ้า', quantity: 1, price: 20.0),
+      );
+    }
+
+    if (softener) {
+      items.add(
+        OrderItem(id: 3, name: 'ปรับผ้านุ่ม', quantity: 1, price: 40.0),
+      );
+    }
+
+    final order = Order(
+      id: oc!.orders.length + 1,
+      status: 'pending',
+      createdAt: DateTime.now(),
+      total: total(),
+      storeId: store!.id,
+      storeName: store!.storeName,
+      items: items,
+    );
+    oc!.orders.add(order);
+    Get.dialog(
+      AlertDialog(
+        title: Text('สร้างคำสั่งซื้อสำเร็จ', style: GoogleFonts.notoSansThai()),
+        content: Text(
+          'ยอดรวม ฿${order.total.toStringAsFixed(0)}',
+          style: GoogleFonts.notoSansThai(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Get.back();
+              Get.back();
+            },
+            child: Text('ตกลง', style: GoogleFonts.notoSansThai()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget weightTile(int i) {
+    final sel = i == selectedWeight;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => selectedWeight = i),
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          margin: EdgeInsets.only(left: i == 0 ? 0 : 8),
+          decoration: BoxDecoration(
+            color: sel ? Colors.blue.shade50 : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: sel ? Colors.blue : Colors.blue.shade100,
+              width: sel ? 2 : 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: sel
+                    ? Colors.blue.withOpacity(0.1)
+                    : Colors.black.withOpacity(0.05),
+                blurRadius: sel ? 8 : 4,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              Icon(
+                Icons.local_laundry_service,
+                size: 24,
+                color: sel ? Colors.blue : Colors.grey,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                weights[i]['label'] as String,
+                style: GoogleFonts.notoSansThai(
+                  fontWeight: FontWeight.w700,
+                  color: sel ? Colors.blue.shade900 : Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '฿${(weights[i]['price'] as double).toStringAsFixed(0)}',
+                style: GoogleFonts.notoSansThai(
+                  color: sel ? Colors.blue.shade700 : Colors.grey[700],
+                  fontWeight: sel ? FontWeight.w600 : FontWeight.normal,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget optionBox(
+    String title,
+    String subtitle,
+    bool value,
+    Function(bool?) onChanged,
+  ) {
+    return AnimatedContainer(
+      duration: Duration(milliseconds: 200),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: value ? Colors.blue.shade50 : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: value ? Colors.blue : Colors.blue.shade100),
+        boxShadow: [
+          BoxShadow(
+            color: value
+                ? Colors.blue.withOpacity(0.1)
+                : Colors.black.withOpacity(0.05),
+            blurRadius: value ? 8 : 4,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: value ? Colors.blue.shade100 : Colors.grey.shade50,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              value ? Icons.check_circle : Icons.add_circle_outline,
+              color: value ? Colors.blue : Colors.grey,
+              size: 20,
+            ),
+          ),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.notoSansThai(
+                    fontWeight: FontWeight.w700,
+                    color: value ? Colors.blue.shade900 : Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.notoSansThai(
+                    color: value ? Colors.blue.shade700 : Colors.grey[700],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(value: value, onChanged: onChanged, activeColor: Colors.blue),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (initError != null) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline, size: 64, color: Colors.red),
+              SizedBox(height: 16),
+              Text(
+                'เกิดข้อผิดพลาด',
+                style: GoogleFonts.notoSansThai(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              SizedBox(height: 8),
+              Text(
+                initError!,
+                style: GoogleFonts.notoSansThai(color: Colors.grey[700]),
+              ),
+              SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () => Get.back(),
+                child: Text('ย้อนกลับ', style: GoogleFonts.notoSansThai()),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (store == null) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.store_mall_directory_outlined,
+                size: 64,
+                color: Colors.grey,
+              ),
+              SizedBox(height: 16),
+              Text(
+                'ไม่พบข้อมูลร้านค้า',
+                style: GoogleFonts.notoSansThai(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () => Get.back(),
+                child: Text('ย้อนกลับ', style: GoogleFonts.notoSansThai()),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    String displayStoreName = store!.storeName;
+    String displayBranch = store!.brand.name;
+    // นับจำนวนเครื่องที่รองรับน้ำหนักที่เลือก
+    int selectedKg = int.parse(weights[selectedWeight]['label'].toString().split(' ')[0]);
+    int machineCount = store!.machines.where((m) => m.active && m.size >= selectedKg).length;
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Stack(
+        children: [
+          // top image
+          Container(
+            height: 220,
+            decoration: BoxDecoration(
+              image: DecorationImage(
+                image: AssetImage('assets/laundry.png'),
+                fit: BoxFit.cover,
+                colorFilter: ColorFilter.mode(
+                  Colors.black.withOpacity(0.3),
+                  BlendMode.darken,
+                ),
+              ),
+            ),
+          ),
+          // header content
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // back button
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: Colors.white,
+                          child: IconButton(
+                            icon: Icon(Icons.arrow_back),
+                            onPressed: () => Get.back(),
+                          ),
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  displayStoreName,
+                                  style: GoogleFonts.notoSansThai(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                Text(
+                                  displayBranch,
+                                  style: GoogleFonts.notoSansThai(
+                                    color: Colors.white.withOpacity(0.8),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // white rounded panel
+          Positioned(
+            top: 160,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(24),
+                  topRight: Radius.circular(24),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'รายการบริการ',
+                          style: GoogleFonts.notoSansThai(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            displayStoreName,
+                            style: GoogleFonts.notoSansThai(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            displayBranch,
+                            style: GoogleFonts.notoSansThai(
+                              color: Colors.grey[700],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'บริการซักผ้า',
+                    style: GoogleFonts.notoSansThai(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(children: [weightTile(0), weightTile(1), weightTile(2)]),
+                  const SizedBox(height: 12),
+                  Text(
+                    'น้ำยาซักผ้า&ปริมาณนุ่ม อบผ้า',
+                    style: GoogleFonts.notoSansThai(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  optionBox(
+                    'เพิ่มน้ำยา',
+                    '+20฿',
+                    detergent,
+                    (v) => setState(() => detergent = v ?? false),
+                  ),
+                  const SizedBox(height: 8),
+                  optionBox(
+                    'อบผ้า',
+                    '+40฿',
+                    softener,
+                    (v) => setState(() => softener = v ?? false),
+                  ),
+                  const Spacer(),
+                  AnimatedContainer(
+                    duration: Duration(milliseconds: 200),
+                    padding: EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: canConfirm()
+                          ? Colors.blue.shade50
+                          : Colors.red.shade50,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: canConfirm()
+                              ? Colors.blue.withOpacity(0.1)
+                              : Colors.red.withOpacity(0.1),
+                          blurRadius: 12,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    canConfirm()
+                                        ? Icons.check_circle
+                                        : Icons.error_outline,
+                                    size: 20,
+                                    color: canConfirm()
+                                        ? Colors.green.shade600
+                                        : Colors.red.shade600,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    canConfirm()
+                                        ? 'เครื่องว่าง ${machineCount} เครื่อง'
+                                        : 'ไม่มีเครื่องว่าง',
+                                    style: GoogleFonts.notoSansThai(
+                                      color: canConfirm()
+                                          ? Colors.green.shade700
+                                          : Colors.red.shade700,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 8),
+                              Text(
+                                'ยอดรวม ฿${total().toStringAsFixed(0)}',
+                                style: GoogleFonts.notoSansThai(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.blue.shade900,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            Icons.arrow_forward,
+                            color: canConfirm()
+                                ? Colors.blue.shade900
+                                : Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: AnimatedContainer(
+                      duration: Duration(milliseconds: 200),
+                      child: ElevatedButton(
+                        onPressed: canConfirm() ? confirm : null,
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          backgroundColor: canConfirm() ? Colors.blue : Colors.grey[300],
+                          foregroundColor: canConfirm() ? Colors.white : Colors.grey[600],
+                          elevation: canConfirm() ? 2 : 0,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(canConfirm() ? Icons.check_circle : Icons.error_outline, size: 20),
+                            SizedBox(width: 8),
+                            Text(
+                              store!.machines.any((m) => m.active)
+                                ? (machineCount > 0 ? 'ยืนยัน' : 'เลือกขนาดที่เล็กลง')
+                                : 'ไม่มีเครื่องที่พร้อมใช้งาน',
+                              style: GoogleFonts.notoSansThai(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
