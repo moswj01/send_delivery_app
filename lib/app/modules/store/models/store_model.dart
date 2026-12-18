@@ -40,6 +40,7 @@ class Store {
   DateTime updatedAt;
   Brand brand;
   List<Machine> machines;
+  List<Map<String, dynamic>> cupons;
 
   Store({
     required this.id,
@@ -51,6 +52,7 @@ class Store {
     required this.updatedAt,
     required this.brand,
     required this.machines,
+    this.cupons = const [],
   });
 
   factory Store.fromJson(Map<String, dynamic> json) {
@@ -138,6 +140,13 @@ class Store {
                     attributes["machines"].map((x) => Machine.fromJson(x)),
                   ))
           : [],
+      cupons: attributes["cupons"] != null && attributes["cupons"] is List
+          ? List<Map<String, dynamic>>.from(
+              (attributes["cupons"] as List).map(
+                (c) => c is Map<String, dynamic> ? c : <String, dynamic>{},
+              ),
+            )
+          : [],
     );
   }
 
@@ -151,6 +160,7 @@ class Store {
     "updated_at": updatedAt.toIso8601String(),
     "brand": brand.toJson(),
     "machines": List<dynamic>.from(machines.map((x) => x.toJson())),
+    "cupons": cupons,
   };
 }
 

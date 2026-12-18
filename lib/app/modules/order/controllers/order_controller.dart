@@ -7,12 +7,15 @@ import 'package:http/http.dart' as http;
 import 'package:send/app/modules/store/models/store_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/order_model.dart' as order_model;
+import 'package:send/app/config/api_config.dart';
 
 class OrderController extends GetxController {
   final RxList<order_model.Order> orders = <order_model.Order>[].obs;
   final RxBool isLoading = false.obs;
   final Rxn<Store> selectedStore = Rxn<Store>();
-  final _baseUrl = 'http://72.60.107.67/api';
+  // เก็บออเดอร์ที่เพิ่งสร้างล่าสุด (id, documentId, total) ไว้ให้หน้าชำระเงินใช้
+  final Rxn<Map<String, dynamic>> lastCreatedOrder = Rxn<Map<String, dynamic>>();
+  final _baseUrl = '${ApiConfig.api}';
 
   String _maskToken(String? token, {int visible = 6}) {
     if (token == null) return '(null)';
@@ -254,6 +257,14 @@ class OrderController extends GetxController {
           final responseData = jsonDecode(response.body);
           print('Order created successfully with ID: ${responseData['id']}');
 
+          // Strapi v5 ห่อผลลัพธ์ไว้ใน data — เก็บ id/documentId ไว้ให้หน้าชำระเงิน
+          final orderData = responseData['data'] ?? responseData;
+          lastCreatedOrder.value = {
+            'id': orderData['id'],
+            'documentId': orderData['documentId'],
+            'total': total,
+          };
+
           // Verify that the data is not null
           final createdOrder = responseData;
           if (createdOrder['customer_name'] == null) {
@@ -320,13 +331,13 @@ class OrderController extends GetxController {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token');
       final userId = prefs.getInt('userId');
-      final usr = prefs.getString('userName');
+      final phone = prefs.getString('phone');
 
-      if (token == null || userId == null) return;
+      if (token == null || userId == null || phone == null) return;
 
       final response = await http.get(
         Uri.parse(
-          '$_baseUrl/orders?filters[customer_name]=$usr&sort=createdAt:desc',
+          '$_baseUrl/orders?filters[customer_phone][\$eq]=$phone&sort=createdAt:desc',
         ),
         headers: {
           'Accept': 'application/json',

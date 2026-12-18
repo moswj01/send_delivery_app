@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SENd</string>
+    <!-- Facebook SDK Configuration -->
+    <string name="facebook_app_id">1880937085845965</string>
+    <string name="facebook_client_token">56baf49d049b5b646e676b295dfa3cd9</string>
+</resources>

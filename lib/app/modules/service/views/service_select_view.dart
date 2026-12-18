@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:send/app/modules/store/views/store_list_view.dart';
+import 'package:send/app/config/api_config.dart';
 
 class ServiceSelectView extends StatefulWidget {
   const ServiceSelectView({Key? key}) : super(key: key);
@@ -52,18 +53,82 @@ class _ServiceSelectViewState extends State<ServiceSelectView> {
         });
   }
 
+  /// ดึง brand IDs ที่มี store ซึ่งมี cupons (ผ่าน stores API ที่ populate ทุก relation)
+  Future<Set<int>> _fetchBrandIdsWithCoupons() async {
+    final brandIds = <int>{};
+    try {
+      const String baseUrl = '${ApiConfig.origin}';
+      // populate=* จะ populate ทุก first-level relation รวมถึง cupons และ brand
+      final uri = Uri.parse(
+        '$baseUrl/api/stores?populate=*&pagination[pageSize]=100',
+      );
+      final headers = await _buildHeaders();
+      final res = await http.get(uri, headers: headers);
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body);
+        final storeList = (data is Map && data['data'] is List)
+            ? (data['data'] as List)
+            : [];
+        for (final store in storeList) {
+          final attrs =
+              (store is Map ? (store['attributes'] ?? store) : {}) as Map;
+
+          // Check if this store has cupons
+          final cupons = attrs['cupons'];
+          bool hasCupons = false;
+          if (cupons is List && cupons.isNotEmpty) {
+            hasCupons = true;
+          } else if (cupons is Map &&
+              cupons['data'] is List &&
+              (cupons['data'] as List).isNotEmpty) {
+            hasCupons = true;
+          }
+
+          if (!hasCupons) continue;
+
+          // Extract brand id from this store
+          final brand = attrs['brand'];
+          int? bId;
+          if (brand is Map) {
+            // Strapi v5: { data: { id, attributes: {...} } } or direct { id, ... }
+            final bData = brand['data'];
+            if (bData is Map) {
+              bId = bData['id'] is int
+                  ? bData['id']
+                  : int.tryParse(bData['id']?.toString() ?? '');
+            } else {
+              bId = brand['id'] is int
+                  ? brand['id']
+                  : int.tryParse(brand['id']?.toString() ?? '');
+            }
+          } else if (brand is int) {
+            bId = brand;
+          }
+          if (bId != null && bId > 0) brandIds.add(bId);
+        }
+      }
+      print('Brand IDs with coupons: $brandIds');
+    } catch (e) {
+      print('Error fetching coupon brand IDs: $e');
+    }
+    return brandIds;
+  }
+
   Future<List<_Brand>> _fetchBrands() async {
     try {
-      const String baseUrl = 'http://72.60.107.67';
-      final uri = Uri.parse('$baseUrl/api/brands?populate=*');
+      const String baseUrl = '${ApiConfig.origin}';
       final headers = await _buildHeaders();
 
-      print('Fetching brands from: $uri');
-
-      final res = await http.get(uri, headers: headers);
+      // Fetch brands and coupon data in parallel
+      final brandUri = Uri.parse('$baseUrl/api/brands?populate=*');
+      final results = await Future.wait([
+        http.get(brandUri, headers: headers),
+        _fetchBrandIdsWithCoupons(),
+      ]);
+      final res = results[0] as http.Response;
+      final couponBrandIds = results[1] as Set<int>;
 
       print('Brands response status: ${res.statusCode}');
-      print('Brands response body: ${res.body}');
 
       if (res.statusCode == 200) {
         final data = json.decode(res.body);
@@ -113,9 +178,17 @@ class _ServiceSelectViewState extends State<ServiceSelectView> {
             image = '$baseUrl$image';
           }
 
-          print('Brand: $name, Image: $image');
+          // Check coupon from pre-fetched data
+          final hasCoupon = couponBrandIds.contains(id);
 
-          return _Brand(id: id, name: name, imageUrl: image);
+          print('Brand: $name, Image: $image, HasCoupon: $hasCoupon');
+
+          return _Brand(
+            id: id,
+            name: name,
+            imageUrl: image,
+            hasCoupon: hasCoupon,
+          );
         }).toList();
       } else if (res.statusCode == 403) {
         print('Access denied (403) - authentication required');
@@ -176,76 +249,127 @@ class _ServiceSelectViewState extends State<ServiceSelectView> {
       crossAxisSpacing: 20,
       childAspectRatio: 0.95,
       children: brands.map((brand) {
-        return Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          elevation: 5,
-          shadowColor: Colors.black.withOpacity(0.10),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            splashColor: Colors.blue.withOpacity(0.15),
-            highlightColor: Colors.blue.withOpacity(0.08),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      StoreListView(brandId: brand.id, brandName: brand.name),
-                ),
-              );
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              decoration: BoxDecoration(
+        return Stack(
+          children: [
+            Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              elevation: 5,
+              shadowColor: Colors.black.withOpacity(0.10),
+              child: InkWell(
                 borderRadius: BorderRadius.circular(18),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          width: double.infinity,
-                          color: Colors.grey[100],
-                          child:
-                              brand.imageUrl == null || brand.imageUrl!.isEmpty
-                              ? Center(
-                                  child: Text(
-                                    brand.name,
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.notoSansThai(
-                                      fontSize: 13,
-                                      color: Colors.black87,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                )
-                              : Image.network(
-                                  brand.imageUrl!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Center(
-                                    child: Text(
-                                      brand.name,
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.notoSansThai(
-                                        fontSize: 13,
-                                        color: Colors.black87,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                        ),
+                splashColor: Colors.blue.withOpacity(0.15),
+                highlightColor: Colors.blue.withOpacity(0.08),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => StoreListView(
+                        brandId: brand.id,
+                        brandName: brand.name,
                       ),
                     ),
+                  );
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
                   ),
-                ],
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              width: double.infinity,
+                              color: Colors.grey[100],
+                              child:
+                                  brand.imageUrl == null ||
+                                      brand.imageUrl!.isEmpty
+                                  ? Center(
+                                      child: Text(
+                                        brand.name,
+                                        textAlign: TextAlign.center,
+                                        style: GoogleFonts.notoSansThai(
+                                          fontSize: 13,
+                                          color: Colors.black87,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    )
+                                  : Image.network(
+                                      brand.imageUrl!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Center(
+                                        child: Text(
+                                          brand.name,
+                                          textAlign: TextAlign.center,
+                                          style: GoogleFonts.notoSansThai(
+                                            fontSize: 13,
+                                            color: Colors.black87,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
+            // Promotion badge
+            if (brand.hasCoupon)
+              Positioned(
+                top: 4,
+                right: 4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFFF6B6B), Color(0xFFEE5A24)],
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.red.withOpacity(0.3),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.local_offer,
+                        color: Colors.white,
+                        size: 10,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        'โปร',
+                        style: GoogleFonts.notoSansThai(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         );
       }).toList(),
     );
@@ -347,5 +471,11 @@ class _Brand {
   final int id;
   final String name;
   final String? imageUrl;
-  _Brand({required this.id, required this.name, this.imageUrl});
+  final bool hasCoupon;
+  _Brand({
+    required this.id,
+    required this.name,
+    this.imageUrl,
+    this.hasCoupon = false,
+  });
 }
