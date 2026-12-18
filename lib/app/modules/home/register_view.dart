@@ -1,17 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'controllers/home_controller.dart';
 
 class RegisterView extends StatelessWidget {
-  RegisterView({Key? key}) : super(key: key);
+  RegisterView({
+    Key? key,
+    String? initialEmail,
+    String? initialUsername,
+    String? initialPhone,
+  }) : _initialEmail = initialEmail,
+       _initialUsername = initialUsername,
+       _initialPhone = initialPhone,
+       super(key: key);
+
+  final String? _initialEmail;
+  final String? _initialUsername;
+  final String? _initialPhone;
 
   final HomeController controller = Get.find<HomeController>();
   final _formKey = GlobalKey<FormState>();
-  final _usernameController = TextEditingController();
-  final _emailController = TextEditingController();
+  late final _usernameController = TextEditingController(
+    text: _initialUsername ?? '',
+  );
+  late final _emailController = TextEditingController(
+    text: _initialEmail ?? '',
+  );
   final _passwordController = TextEditingController();
-  final _phoneController = TextEditingController();
+  late final _phoneController = TextEditingController(
+    text: _initialPhone ?? '',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -339,6 +358,41 @@ class RegisterView extends StatelessWidget {
                                       textAlign: TextAlign.center,
                                     )
                                   : const SizedBox.shrink(),
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+                          // Privacy policy & terms
+                          Text.rich(
+                            TextSpan(
+                              style: GoogleFonts.notoSansThai(
+                                fontSize: 12,
+                                color: Colors.grey[600],
+                              ),
+                              children: [
+                                const TextSpan(
+                                  text: 'การสมัครสมาชิกแสดงว่าคุณยอมรับ ',
+                                ),
+                              ],
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          GestureDetector(
+                            onTap: () => launchUrl(
+                              Uri.parse(
+                                'https://www.sendgooddelivery.com/privacy-policy',
+                              ),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                            child: Text(
+                              'นโยบายความเป็นส่วนตัว & ข้อกำหนดการใช้งาน',
+                              style: GoogleFonts.notoSansThai(
+                                fontSize: 12,
+                                color: const Color(0xFFFF9090),
+                                decoration: TextDecoration.underline,
+                                decorationColor: const Color(0xFFFF9090),
+                              ),
+                              textAlign: TextAlign.center,
                             ),
                           ),
                         ],

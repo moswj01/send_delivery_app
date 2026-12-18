@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:send/app/config/api_config.dart';
 
 class DeliveryRateService {
   /// Stream for real-time delivery rate updates every 30 seconds
@@ -15,7 +16,7 @@ class DeliveryRateService {
     }
   }
 
-  static const String _baseUrl = 'http://72.60.107.67/api';
+  static const String _baseUrl = '${ApiConfig.api}';
 
   static Future<DeliveryRate?> fetchDeliveryRate() async {
     try {
@@ -39,13 +40,39 @@ class DeliveryRateService {
       }
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        // Support both plain object and wrapped { data: {...} }
-        final Map<String, dynamic> payload = (data is Map<String, dynamic>)
-            ? (data['data'] is Map<String, dynamic>
-                  ? Map<String, dynamic>.from(data['data'])
-                  : data)
-            : <String, dynamic>{};
-        return DeliveryRate.fromJson(payload);
+        if (kDebugMode) {
+          print('[DeliveryRate] Response: $data');
+        }
+        // Support Strapi v5 format: { data: [ { id, documentId, field1, field2, ... } ] }
+        // Note: Strapi v5 no longer uses 'attributes' wrapper, fields are directly in the object
+        Map<String, dynamic> payload = <String, dynamic>{};
+        if (data is Map<String, dynamic>) {
+          if (data['data'] is List && (data['data'] as List).isNotEmpty) {
+            // Strapi v5 array format - fields are directly in the object (no attributes)
+            final firstItem = (data['data'] as List).first;
+            if (firstItem is Map<String, dynamic>) {
+              payload = Map<String, dynamic>.from(firstItem);
+            }
+          } else if (data['data'] is Map<String, dynamic>) {
+            // Strapi v5 single object format
+            payload = Map<String, dynamic>.from(
+              data['data'] as Map<String, dynamic>,
+            );
+          } else {
+            // Plain object format
+            payload = data;
+          }
+        }
+        if (kDebugMode) {
+          print('[DeliveryRate] Parsed payload: $payload');
+        }
+        final result = DeliveryRate.fromJson(payload);
+        if (kDebugMode) {
+          print(
+            '[DeliveryRate] Result: bikePrice=${result.bikePrice}, carPrice=${result.carPrice}, price=${result.price}',
+          );
+        }
+        return result;
       } else {
         print('Failed to fetch delivery rate: ${response.statusCode}');
         return null;
@@ -98,22 +125,30 @@ class DeliveryRate {
 
     return DeliveryRate(
       id: parseInt(json['id']),
-      // Note: backend may return 'price' or legacy typo 'pice'
+      // Note: backend may return 'price', 'pice', or 'nomal_price' (typos)
       price: json.containsKey('price')
           ? parseDouble(json['price'])
+          : json.containsKey('nomal_price')
+          ? parseDouble(json['nomal_price'])
           : parseDouble(json['pice']),
       bikePrice: parseDouble(json['bike_price']),
       carPrice: parseDouble(json['car_price']),
       fee: parseDouble(json['fee']),
       deliveryType: (json['deliveryType'] as String?)?.trim(),
-      publishedAt: json['published_at'] != null
-          ? DateTime.tryParse(json['published_at'])
+      publishedAt: json['publishedAt'] != null
+          ? DateTime.tryParse(json['publishedAt'].toString())
+          : json['published_at'] != null
+          ? DateTime.tryParse(json['published_at'].toString())
           : null,
-      createdAt: json['created_at'] != null
-          ? DateTime.tryParse(json['created_at'])
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'].toString())
+          : json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'].toString())
           : null,
-      updatedAt: json['updated_at'] != null
-          ? DateTime.tryParse(json['updated_at'])
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.tryParse(json['updatedAt'].toString())
+          : json['updated_at'] != null
+          ? DateTime.tryParse(json['updated_at'].toString())
           : null,
     );
   }

@@ -9,6 +9,7 @@ import '../modules/store/views/store_list_view.dart';
 import '../modules/order/bindings/order_binding.dart';
 import '../modules/order/views/create_order_view.dart';
 import '../modules/order/views/order_detail_view.dart';
+import '../modules/order/views/payment_view.dart';
 import '../modules/home/register_view.dart';
 
 part 'app_routes.dart';
@@ -42,6 +43,11 @@ class AppPages {
     GetPage(
       name: '/order-detail',
       page: () => const OrderDetailView(),
+      binding: OrderBinding(),
+    ),
+    GetPage(
+      name: '/payment',
+      page: () => const PaymentView(),
       binding: OrderBinding(),
     ),
   ];

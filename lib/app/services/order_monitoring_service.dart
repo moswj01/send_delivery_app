@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import '../modules/order/models/order_model.dart' as order_model;
+import 'package:send/app/config/api_config.dart';
 
 class OrderMonitoringService extends GetxController {
   static OrderMonitoringService? get instance {
@@ -27,7 +28,7 @@ class OrderMonitoringService extends GetxController {
   final RxBool isMonitoring = false.obs;
   final RxInt _notificationId = 1.obs;
 
-  final String _baseUrl = 'http://72.60.107.67/api';
+  final String _baseUrl = '${ApiConfig.api}';
 
   @override
   void onInit() {
@@ -188,12 +189,12 @@ class OrderMonitoringService extends GetxController {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token');
-      final username = prefs.getString('username');
+      final phone = prefs.getString('phone');
 
-      if (token == null || username == null) return null;
+      if (token == null || phone == null) return null;
 
       final response = await http.get(
-        Uri.parse('$_baseUrl/orders?filters[customer_name][eq]=$username'),
+        Uri.parse('$_baseUrl/orders?filters[customer_phone][\$eq]=$phone'),
         headers: {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
@@ -276,6 +277,7 @@ class OrderMonitoringService extends GetxController {
           'message': 'รายการของคุณรอดำเนินการ',
           'color': Colors.orange,
         };
+      case 'confirm':
       case 'confirmed':
         return {
           'emoji': '✅',
@@ -311,6 +313,7 @@ class OrderMonitoringService extends GetxController {
           'message': 'ส่งผ้าเรียบร้อยแล้ว',
           'color': Colors.green,
         };
+      case 'cancel':
       case 'cancelled':
         return {
           'emoji': '❌',

@@ -35,13 +35,14 @@ class _MainNavViewState extends State<MainNavView> {
     super.initState();
     // Trigger update check after first frame to ensure a valid context.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      AppUpdateService.checkForStoreUpdate(context);
+      // AppUpdateService.checkForStoreUpdate(context);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
       body: _pages[_selectedIndex],
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,

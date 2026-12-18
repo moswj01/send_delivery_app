@@ -66,6 +66,38 @@ class _MainTabOrdersState extends State<MainTabOrders>
   Widget build(BuildContext context) {
     final controller = Get.put(HomeController());
 
+    // Guest mode: show login prompt
+    if (controller.user == null) {
+      return Scaffold(
+        backgroundColor: Colors.grey.shade50,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.list_alt, size: 64, color: Colors.grey.shade400),
+              const SizedBox(height: 16),
+              Text(
+                'กรุณาเข้าสู่ระบบเพื่อดูคำสั่งซื้อ',
+                style: GoogleFonts.notoSansThai(
+                  fontSize: 16,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () => Get.offAllNamed('/home'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFE53935),
+                  foregroundColor: Colors.white,
+                ),
+                child: Text('เข้าสู่ระบบ', style: GoogleFonts.notoSansThai()),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     // Fetch orders when this tab is opened
     WidgetsBinding.instance.addPostFrameCallback((_) {
       controller.fetchUserOrders();
@@ -573,6 +605,7 @@ class _MainTabOrdersState extends State<MainTabOrders>
         backgroundColor = Colors.orange.shade50;
         text = 'รอดำเนินการ';
         break;
+      case 'confirm':
       case 'confirmed':
         color = Colors.green.shade800;
         backgroundColor = Colors.green.shade50;
@@ -589,6 +622,7 @@ class _MainTabOrdersState extends State<MainTabOrders>
         text = 'เสร็จสิ้น';
         break;
       case 'cancel':
+      case 'cancelled':
         color = Colors.red.shade800;
         backgroundColor = Colors.red.shade50;
         text = 'ยกเลิก';

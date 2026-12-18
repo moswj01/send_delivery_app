@@ -3,6 +3,7 @@ import 'package:send/app/modules/store/models/store_model.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../../home/controllers/home_controller.dart';
+import 'package:send/app/config/api_config.dart';
 
 class StoreListController extends GetxController {
   var isLoading = false.obs;
@@ -22,7 +23,7 @@ class StoreListController extends GetxController {
       // Removed print statement for brand as it is no longer used
 
       // Fetch all stores with explicit brand populate
-      final url = Uri.parse('http://72.60.107.67/api/stores?populate=*');
+      final url = Uri.parse('${ApiConfig.api}/stores?populate=*');
 
       print('Fetching all stores from: $url');
 

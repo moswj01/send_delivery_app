@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../models/banner_model.dart';
 import '../../home/controllers/home_controller.dart';
+import 'package:send/app/config/api_config.dart';
 
 class BannersController extends GetxController {
   var isLoading = false.obs;
@@ -13,7 +14,7 @@ class BannersController extends GetxController {
     isLoading.value = true;
     error.value = '';
     try {
-      final url = Uri.parse('http://72.60.107.67/api/banners?populate=*');
+      final url = Uri.parse('${ApiConfig.api}/banners?populate=*');
       final homeController = Get.find<HomeController>();
       final token = homeController.token.value;
 

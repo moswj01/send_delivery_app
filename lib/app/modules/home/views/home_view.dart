@@ -1,7 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:send/app/modules/home/register_view.dart';
+import 'package:send/app/modules/home/views/otp_phone_input_view.dart';
 import 'main_nav_view.dart';
 import '../controllers/home_controller.dart';
 
@@ -152,45 +155,77 @@ class HomeView extends GetView<HomeController> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    // Google Login Button
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Colors.white, width: 2),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                    const SizedBox(height: 20),
+                    // Divider with text
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Divider(color: Colors.white54, thickness: 1),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(
+                            'หรือเข้าสู่ระบบด้วย',
+                            style: GoogleFonts.notoSansThai(
+                              fontSize: 13,
+                              color: Colors.white70,
+                            ),
                           ),
                         ),
-                        icon: const Icon(Icons.login, color: Colors.white),
-                        label: Text(
-                          'เข้าสู่ระบบด้วย Google',
-                          style: GoogleFonts.notoSansThai(
-                            fontSize: 16,
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
+                        const Expanded(
+                          child: Divider(color: Colors.white54, thickness: 1),
                         ),
-                        onPressed: controller.isLoading.value
-                            ? null
-                            : () async {
-                                final success = await controller
-                                    .loginWithGoogle();
-                                if (!success &&
-                                    controller.errorMessage.value.isNotEmpty) {
-                                  Get.snackbar(
-                                    'ผิดพลาด',
-                                    controller.errorMessage.value,
-                                    backgroundColor: Colors.red,
-                                    colorText: Colors.white,
-                                  );
-                                }
-                              },
-                      ),
+                      ],
                     ),
                     const SizedBox(height: 16),
+                    // Social login buttons - all in one row, icon only
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _socialIconButton(
+                          onTap: () => Get.to(() => const OtpPhoneInputView()),
+                          icon: const Icon(
+                            Icons.sms_outlined,
+                            color: Colors.white,
+                            size: 24,
+                          ),
+                          bgColor: const Color(0xFF25D366),
+                        ),
+                        const SizedBox(width: 16),
+                        _socialIconButton(
+                          onTap: () => controller.loginWithFacebook(),
+                          icon: Image.asset(
+                            'assets/fb.png',
+                            width: 24,
+                            height: 24,
+                          ),
+                          bgColor: const Color(0xFF1877F2),
+                        ),
+                        const SizedBox(width: 16),
+                        _socialIconButton(
+                          onTap: () => controller.loginWithGoogle(),
+                          icon: Image.asset(
+                            'assets/gg.png',
+                            width: 24,
+                            height: 24,
+                          ),
+                          bgColor: Colors.white,
+                        ),
+                        if (Platform.isIOS) ...[
+                          const SizedBox(width: 16),
+                          _socialIconButton(
+                            onTap: () => controller.loginWithApple(),
+                            icon: const Icon(
+                              Icons.apple,
+                              color: Colors.white,
+                              size: 24,
+                            ),
+                            bgColor: Colors.black,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 20),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -217,12 +252,75 @@ class HomeView extends GetView<HomeController> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    // Browse as guest
+                    TextButton(
+                      onPressed: () {
+                        Get.offAll(() => const MainNavView());
+                      },
+                      child: Text(
+                        'ดูบริการก่อน (ไม่ต้องเข้าสู่ระบบ)',
+                        style: GoogleFonts.notoSansThai(
+                          fontSize: 14,
+                          color: Colors.white70,
+                          decoration: TextDecoration.underline,
+                          decorationColor: Colors.white70,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    // Privacy Policy & Terms link
+                    GestureDetector(
+                      onTap: () => launchUrl(
+                        Uri.parse(
+                          'https://www.sendgooddelivery.com/privacy-policy',
+                        ),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      child: Text(
+                        'นโยบายความเป็นส่วนตัว & ข้อกำหนดการใช้งาน',
+                        style: GoogleFonts.notoSansThai(
+                          fontSize: 12,
+                          color: Colors.white70,
+                          decoration: TextDecoration.underline,
+                          decorationColor: Colors.white70,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _socialIconButton({
+    required VoidCallback onTap,
+    required Widget icon,
+    required Color bgColor,
+  }) {
+    return Material(
+      color: bgColor,
+      borderRadius: BorderRadius.circular(16),
+      elevation: 2,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: bgColor == Colors.white
+                ? Border.all(color: Colors.grey.shade300, width: 1)
+                : null,
+          ),
+          child: Center(child: icon),
+        ),
       ),
     );
   }

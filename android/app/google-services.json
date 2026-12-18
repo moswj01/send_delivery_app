@@ -7,12 +7,37 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:52318658395:android:cd234b7094a8adc14ac47e",
+        "mobilesdk_app_id": "1:52318658395:android:fa0f6797c0dc60a94ac47e",
         "android_client_info": {
           "package_name": "com.sendcompany.send_delivery"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "52318658395-4mdg1qej3f8obgd1hl8au0uo5giaic9l.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sendcompany.send_delivery",
+            "certificate_hash": "ab2c7e76d572da7298b96a9b5cdde481d5f3f569"
+          }
+        },
+        {
+          "client_id": "52318658395-er6ie4t3976d9u1ikp81n07b0h7gip00.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sendcompany.send_delivery",
+            "certificate_hash": "a98cdcd1b08e54c9b646328d962e39493208f2d1"
+          }
+        },
+        {
+          "client_id": "52318658395-tua11b3lan3m1ru20h858b9j3mf1i1cq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sendcompany.send_delivery",
+            "certificate_hash": "6112b25dd91a3a6683229200248e5bacd3896983"
+          }
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDeqeCqU0bks0rLpsWbxGY3xVHr1ySntaE"
@@ -20,7 +45,20 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "52318658395-008i6c3ijsqm26r43cqoatl5lidb4jsh.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "52318658395-7usumh189kgidd5si6pcsvlb0rnqpesn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.sendcompany.sendDelivery",
+                "app_store_id": "6474961079"
+              }
+            }
+          ]
         }
       }
     }

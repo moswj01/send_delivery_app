@@ -12,6 +12,7 @@ String orderToJson(List<Order> data) =>
 
 class Order {
   int id;
+  String? documentId; // Strapi v5 uses documentId for PUT/DELETE operations
   String customerName;
   String customerPhone;
   double customerLat;
@@ -29,6 +30,7 @@ class Order {
 
   Order({
     required this.id,
+    this.documentId,
     required this.customerName,
     required this.customerPhone,
     required this.customerLat,
@@ -97,22 +99,26 @@ class Order {
     }
 
     try {
-      // Strapi v5 format: { id, attributes: {...} }
+      // Strapi v5 format: { id, documentId, attributes: {...} } or flat { id, documentId, field1, ... }
       final Map<String, dynamic> attributes;
       final int orderId;
+      final String? docId;
 
       if (json.containsKey('attributes')) {
-        // Strapi v5 format
+        // Strapi v5 nested format
         attributes = json['attributes'] as Map<String, dynamic>;
         orderId = parseInt(json['id']);
+        docId = json['documentId']?.toString();
       } else {
-        // Legacy format or flat structure
+        // Strapi v5 flat format or legacy format
         attributes = json;
         orderId = parseInt(json['id']);
+        docId = json['documentId']?.toString();
       }
 
       return Order(
         id: orderId,
+        documentId: docId,
         customerName: attributes["customer_name"]?.toString() ?? '',
         customerPhone: attributes["customer_phone"]?.toString() ?? '',
         customerLat: parseDouble(attributes["customer_lat"]),
@@ -143,6 +149,7 @@ class Order {
 
   Map<String, dynamic> toJson() => {
     "id": id,
+    "documentId": documentId,
     "customer_name": customerName,
     "customer_phone": customerPhone,
     "customer_lat": customerLat,

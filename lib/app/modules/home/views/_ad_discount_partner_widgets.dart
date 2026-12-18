@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:send/app/config/api_config.dart';
 
 class AdCard extends StatelessWidget {
   final String image;
@@ -104,7 +105,7 @@ class PartnerCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: image.isNotEmpty
             ? Image.network(
-                "http://72.60.107.67" + image,
+                "${ApiConfig.origin}" + image,
                 fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) {
                   return Container(

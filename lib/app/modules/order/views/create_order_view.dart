@@ -9,6 +9,7 @@ import '../controllers/order_controller.dart';
 import '../../store/controllers/store_list_controller.dart';
 import '../../store/models/store_model.dart' show Store, Type;
 import '../../../services/delivery_service.dart';
+import 'package:send/app/config/api_config.dart';
 
 class CreateOrderView extends StatefulWidget {
   const CreateOrderView({super.key});
@@ -277,51 +278,129 @@ class _CreateOrderViewState extends State<CreateOrderView> {
     if (selectedStore == null) return;
     setState(() => isLoadingCoupons = true);
     try {
-      const String baseUrl = 'http://72.60.107.67';
-      final uri = Uri.parse('$baseUrl/cupons');
+      // Always fetch from API with populate to get stores relation
+      const String baseUrl = '${ApiConfig.api}';
+      final uri = Uri.parse('$baseUrl/cupons?populate=*');
       final headers = await _buildAuthHeaders();
       final res = await http.get(uri, headers: headers);
+      print('[Coupon] API Response status: ${res.statusCode}');
+      print('[Coupon] Selected store ID: ${selectedStore!.id}');
+
       if (res.statusCode == 200) {
         final body = json.decode(res.body);
-        final List list = body is List
-            ? body
-            : (body is Map && body['data'] is List ? body['data'] as List : []);
-
-        final now = DateTime.now().toUtc();
-        final storeId = selectedStore!.id;
-        availableCoupons = list
-            .whereType<Map>()
-            .where((c) {
-              final status = c['status'] == true;
-              if (!status) return false;
-              // Date range
-              DateTime? start;
-              DateTime? end;
-              try {
-                if (c['start_date'] != null)
-                  start = DateTime.parse(c['start_date'].toString());
-                if (c['end_date'] != null)
-                  end = DateTime.parse(c['end_date'].toString());
-              } catch (_) {}
-              if (start != null && now.isBefore(start.toUtc())) return false;
-              if (end != null && now.isAfter(end.toUtc())) return false;
-              // Store applicability
-              final stores = c['stores'];
-              if (stores is List && stores.isNotEmpty) {
-                return stores.any((s) => (s is Map) && s['id'] == storeId);
+        List<Map<String, dynamic>> parsedList = [];
+        if (body is Map && body['data'] is List) {
+          for (final item in body['data']) {
+            if (item is Map<String, dynamic>) {
+              // Strapi v5: flatten if needed
+              Map<String, dynamic> couponData;
+              if (item['attributes'] is Map<String, dynamic>) {
+                couponData = {
+                  'id': item['id'],
+                  ...item['attributes'] as Map<String, dynamic>,
+                };
+              } else {
+                couponData = Map<String, dynamic>.from(item);
               }
-              return true;
-            })
-            .cast<Map<String, dynamic>>()
-            .toList();
+
+              // Check if this coupon is valid for the selected store
+              if (_isCouponValidForStore(couponData, selectedStore!.id)) {
+                parsedList.add(couponData);
+                print(
+                  '[Coupon] Coupon ${couponData['code']} is valid for store ${selectedStore!.id}',
+                );
+              } else {
+                print(
+                  '[Coupon] Coupon ${couponData['code']} is NOT valid for store ${selectedStore!.id}',
+                );
+              }
+            }
+          }
+        }
+        _filterAndSetCoupons(parsedList);
       } else {
         availableCoupons = [];
       }
+      print('[Coupon] Available coupons: ${availableCoupons.length}');
     } catch (e) {
+      print('[Coupon] Error: $e');
       availableCoupons = [];
     } finally {
       if (mounted) setState(() => isLoadingCoupons = false);
     }
+  }
+
+  /// Check if coupon is valid for the given store ID
+  bool _isCouponValidForStore(Map<String, dynamic> coupon, int storeId) {
+    // Check 'stores' relation in coupon data
+    final stores = coupon['stores'];
+
+    if (stores == null) {
+      print('[Coupon] ${coupon['code']} has no stores relation - not valid');
+      return false;
+    }
+
+    // Handle different Strapi formats
+    List<dynamic> storeList = [];
+
+    if (stores is List) {
+      storeList = stores;
+    } else if (stores is Map && stores['data'] is List) {
+      // Strapi v5 format with data wrapper
+      storeList = stores['data'] as List;
+    }
+
+    if (storeList.isEmpty) {
+      print('[Coupon] ${coupon['code']} has empty stores list - not valid');
+      return false;
+    }
+
+    // Check if the selected store is in the coupon's stores list
+    for (final store in storeList) {
+      int? couponStoreId;
+      if (store is Map) {
+        couponStoreId = store['id'] as int?;
+      } else if (store is int) {
+        couponStoreId = store;
+      }
+
+      if (couponStoreId == storeId) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  void _filterAndSetCoupons(List<Map<String, dynamic>> parsedList) {
+    final now = DateTime.now().toUtc();
+    availableCoupons = parsedList.where((c) {
+      // Check status - Strapi uses 'cupon_status' field
+      final status = c['cupon_status'] == true || c['status'] == true;
+      if (!status) {
+        print('[Coupon] Filtered out coupon ${c['code']} - status is false');
+        return false;
+      }
+      // Date range
+      DateTime? start;
+      DateTime? end;
+      try {
+        if (c['start_date'] != null)
+          start = DateTime.parse(c['start_date'].toString());
+        if (c['end_date'] != null)
+          end = DateTime.parse(c['end_date'].toString());
+      } catch (_) {}
+      if (start != null && now.isBefore(start.toUtc())) {
+        print('[Coupon] Filtered out coupon ${c['code']} - not started yet');
+        return false;
+      }
+      if (end != null && now.isAfter(end.toUtc())) {
+        print('[Coupon] Filtered out coupon ${c['code']} - expired');
+        return false;
+      }
+      print('[Coupon] Coupon ${c['code']} is available');
+      return true;
+    }).toList();
   }
 
   Future<Map<String, String>> _buildAuthHeaders() async {
@@ -675,10 +754,14 @@ Google Maps: https://www.google.com/maps/dir/${homeController.currentLocation.va
           duration: const Duration(seconds: 3),
         );
 
-        // Navigate to success screen with minimal data
+        // ไปหน้าชำระเงิน (แนบสลิป) ก่อนหน้าสรุปออเดอร์
+        final created = orderController!.lastCreatedOrder.value;
         Get.offNamed(
-          '/order-detail',
-          arguments: {'status': 'pending', 'total': calculateTotal()},
+          '/payment',
+          arguments: {
+            'orderId': created?['id'],
+            'total': calculateTotal(),
+          },
         );
       }
     } catch (e) {

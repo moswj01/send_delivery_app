@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:send/app/modules/home/controllers/home_controller.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:send/app/config/api_config.dart';
 
 class MainTabProfile extends StatelessWidget {
   const MainTabProfile({Key? key}) : super(key: key);
@@ -31,7 +32,11 @@ class MainTabProfile extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 ElevatedButton(
-                  onPressed: () => Get.offAllNamed('/login'),
+                  onPressed: () => Get.offAllNamed('/home'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFE53935),
+                    foregroundColor: Colors.white,
+                  ),
                   child: Text('เข้าสู่ระบบ', style: GoogleFonts.notoSansThai()),
                 ),
               ],
@@ -68,7 +73,8 @@ class MainTabProfile extends StatelessWidget {
                             children: [
                               Builder(
                                 builder: (_) {
-                                  const base = 'http://72.60.107.67';
+                                  const base =
+                                      '${ApiConfig.origin}';
                                   final imageMap =
                                       user['image'] as Map<String, dynamic>?;
                                   final imageUrl =
@@ -480,6 +486,16 @@ class MainTabProfile extends StatelessWidget {
                                   }
                                 },
                               ),
+                              _buildProfileMenuItem(
+                                icon: Icons.privacy_tip_outlined,
+                                title: 'นโยบายความเป็นส่วนตัว',
+                                onTap: () => launchUrl(
+                                  Uri.parse(
+                                    'https://www.sendgooddelivery.com/privacy-policy',
+                                  ),
+                                  mode: LaunchMode.externalApplication,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -600,6 +616,7 @@ class MainTabProfile extends StatelessWidget {
                                           TextButton(
                                             onPressed: () async {
                                               Get.back();
+                                              await controller.deleteAccount();
                                             },
                                             child: Text(
                                               'ลบบัญชี',
